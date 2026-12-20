@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#0B1F3A"/>
+  <g transform="translate(120 160) scale(1.25)">
+    <circle cx="128" cy="128" r="84" fill="none" stroke="#FFB000" stroke-width="10"/>
+    <circle cx="128" cy="128" r="56" fill="none" stroke="#FFB000" stroke-width="4" opacity=".5"/>
+    <path d="M128 20v36M128 200v36M20 128h36M200 128h36" stroke="#FFB000" stroke-width="10" stroke-linecap="round"/>
+    <rect x="120" y="96" width="16" height="44" rx="8" fill="#FFB000"/>
+    <circle cx="128" cy="158" r="9" fill="#FFB000"/>
+  </g>
+  <text x="480" y="300" font-family="DejaVu Sans, Arial, sans-serif" font-size="140" font-weight="700" fill="#FFFFFF">Awas</text>
+  <text x="484" y="370" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" fill="#FFB000">Attention-driven multi-camera drone watch</text>
+  <text x="484" y="420" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" fill="#9FB3C8">for Raspberry Pi</text>
+</svg>
