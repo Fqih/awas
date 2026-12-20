@@ -44,7 +44,7 @@ camN ─┘  (keeps latest       └─ "latest frame" slot
                                        │
                                        ▼
               ByteTrack of the picked camera
-              (other cameras: Kalman prediction only)
+              (other cameras: last tracks held until next inference)
                                        │
                       ┌────────────────┼───────────────┐
                       ▼                ▼               ▼

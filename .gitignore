@@ -1,0 +1,15 @@
+.env
+*.db
+data/
+snapshots/
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+.pytest_cache/
+.coverage
+.ruff_cache/
+config.yaml
+models/*.pt
+models/*_ncnn_model/
+.superpowers/
