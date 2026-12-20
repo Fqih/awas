@@ -37,3 +37,6 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+ignore = ["BLE001"]  # blind excepts are deliberate: worker threads must survive any failure
