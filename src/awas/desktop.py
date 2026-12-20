@@ -7,9 +7,7 @@ import socket
 import threading
 import time
 
-import uvicorn
-
-from awas.server import create_app
+from awas.server import create_app, make_server
 
 log = logging.getLogger(__name__)
 
@@ -33,9 +31,7 @@ def run(engine, title: str = "Awas") -> int:
         raise SystemExit(_NO_WEBVIEW) from exc
 
     port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(create_app(engine), host="127.0.0.1", port=port, log_level="warning")
-    )
+    server = make_server(create_app(engine), "127.0.0.1", port)
     thread = threading.Thread(target=server.run, name="dashboard", daemon=True)
     thread.start()
     try:

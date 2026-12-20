@@ -67,3 +67,18 @@ def test_all_idle_cameras_rotate_by_age():
 def test_config_rejects_non_positive_values(field):
     with pytest.raises(ValueError):
         SchedulerConfig(**{field: 0})
+
+
+def test_bird_track_cameras_do_not_preempt_a_motion_camera():
+    states = [
+        cam("a", age=0.3, other=True),
+        cam("b", age=0.3, other=True),
+        cam("c", age=0.3, motion=1.0),
+    ]
+    assert pick(states, CFG) == "c"
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_config_rejects_non_finite_values(value):
+    with pytest.raises(ValueError):
+        SchedulerConfig(w_age=value)

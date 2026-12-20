@@ -78,3 +78,28 @@ def test_load_config_missing_file_is_config_error(tmp_path):
 
 def test_example_config_is_valid():
     assert load_config("config.example.yaml").cameras
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {**BASE, "imgsz": "big"},
+        {**BASE, "budget_hz": "fast"},
+        {**BASE, "budget_hz": float("nan")},
+        {**BASE, "budget_hz": float("inf")},
+        {**BASE, "conf": float("nan")},
+        {"cameras": 5},
+        {**BASE, "classes": [1, 2]},
+        {**BASE, "scheduler": {"max_idle": float("nan")}},
+        {**BASE, "scheduler": {"w_age": "x"}},
+    ],
+)
+def test_malformed_values_raise_config_error_not_a_traceback(raw):
+    with pytest.raises(ConfigError):
+        parse_config(raw)
+
+
+def test_numeric_strings_in_scheduler_are_coerced_to_float():
+    cfg = parse_config({**BASE, "scheduler": {"w_age": "2", "max_idle": 4}})
+    assert cfg.scheduler.w_age == 2.0 and isinstance(cfg.scheduler.w_age, float)
+    assert cfg.scheduler.max_idle == 4.0

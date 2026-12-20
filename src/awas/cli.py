@@ -10,14 +10,14 @@ from collections.abc import MutableMapping
 from pathlib import Path
 
 import numpy as np
-import uvicorn
 
 from awas.alerts import notifier_from_env
 from awas.capture import CameraSource
 from awas.config import Config, ConfigError, load_config
 from awas.core import Engine
 from awas.motion import MotionMeter
-from awas.server import create_app
+from awas.server import LOCAL_HOSTS as SERVER_LOCAL_HOSTS
+from awas.server import create_app, make_server
 from awas.store import EventStore
 
 log = logging.getLogger(__name__)
@@ -96,7 +96,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     engine.start()
     try:
-        uvicorn.run(create_app(engine), host=args.listen, port=args.port, log_level="warning")
+        hosts = SERVER_LOCAL_HOSTS if args.listen in LOCAL_HOSTS else ["*"]
+        make_server(create_app(engine, allowed_hosts=hosts), args.listen, args.port).run()
     finally:
         engine.close()
     return 0

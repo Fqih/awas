@@ -54,21 +54,24 @@ class CameraSource:
         self._down = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._life = threading.Lock()
 
     def start(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
-            return
-        self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run, args=(self._stop,), name=f"capture-{self.cam_id}", daemon=True
-        )
-        self._thread.start()
+        with self._life:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop = threading.Event()
+            self._thread = threading.Thread(
+                target=self._run, args=(self._stop,), name=f"capture-{self.cam_id}", daemon=True
+            )
+            self._thread.start()
 
     def stop(self) -> None:
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=2)
-            self._thread = None
+        with self._life:
+            self._stop.set()
+            if self._thread is not None:
+                self._thread.join(timeout=2)
+                self._thread = None
 
     def peek(self) -> Grab | None:
         with self._lock:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,7 +50,23 @@ def _camera(raw: object) -> CameraConfig:
     return CameraConfig(cam_id, src if isinstance(src, int) else str(src))
 
 
+def _finite(value: object, name: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ConfigError(f"{name} must be a finite number")
+    return number
+
+
 def parse_config(raw: dict) -> Config:
+    try:
+        return _parse(raw)
+    except ConfigError:
+        raise
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ConfigError(f"invalid config: {exc}") from exc
+
+
+def _parse(raw: dict) -> Config:
     cams_raw = raw.get("cameras") or []
     if not cams_raw:
         raise ConfigError("config needs at least one camera under 'cameras'")
@@ -64,19 +81,21 @@ def parse_config(raw: dict) -> Config:
         raise ConfigError(f"drone_class {drone_class} is not in 'classes'")
 
     budget = raw.get("budget_hz", "auto")
-    budget_hz = None if budget in (None, "auto") else float(budget)
+    budget_hz = None if budget in (None, "auto") else _finite(budget, "budget_hz")
     if budget_hz is not None and budget_hz <= 0:
         raise ConfigError("budget_hz must be > 0 or 'auto'")
 
     imgsz = int(raw.get("imgsz", 320))
-    conf = float(raw.get("conf", 0.25))
+    conf = _finite(raw.get("conf", 0.25), "conf")
     confirm_hits = int(raw.get("confirm_hits", 3))
-    saturation = float(raw.get("motion_saturation", 0.01))
+    saturation = _finite(raw.get("motion_saturation", 0.01), "motion_saturation")
     if imgsz <= 0 or not 0 < conf < 1 or confirm_hits < 1 or saturation <= 0:
         raise ConfigError("imgsz > 0, 0 < conf < 1, confirm_hits >= 1, motion_saturation > 0")
 
     try:
-        scheduler = SchedulerConfig(**(raw.get("scheduler") or {}))
+        scheduler = SchedulerConfig(
+            **{k: float(v) for k, v in (raw.get("scheduler") or {}).items()}
+        )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"invalid scheduler settings: {exc}") from exc
 

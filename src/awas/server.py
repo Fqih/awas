@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 WEB = Path(__file__).parent / "web"
 STREAM_PERIOD_S = 0.2  # 5 fps per viewer keeps a Pi usable
@@ -23,8 +25,17 @@ def require_awas_header(x_awas: str | None = Header(default=None)) -> None:
         raise HTTPException(status_code=403, detail="missing X-Awas header")
 
 
-def create_app(engine) -> FastAPI:
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+def make_server(app: FastAPI, host: str, port: int) -> uvicorn.Server:
+    return uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=2))
+
+
+def create_app(engine, allowed_hosts=LOCAL_HOSTS) -> FastAPI:
     app = FastAPI(title="Awas", docs_url=None, redoc_url=None, openapi_url=None)
+    # Rejects a foreign Host header, so DNS rebinding cannot reach the local dashboard.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 
     @app.middleware("http")

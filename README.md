@@ -43,7 +43,7 @@ The scheduler scores every camera each tick:
 
 Two rules sit above the score. A camera not served for more than `max_idle`
 (5 s) is forced to run, because a hovering drone barely moves. A camera with a
-track runs at least `track_min_hz` (5 Hz) so its IDs survive. Details are in
+drone track runs at least `track_min_hz` (5 Hz) so its IDs survive. Details are in
 [docs/architecture.md](docs/architecture.md).
 
 ## Install on a Raspberry Pi

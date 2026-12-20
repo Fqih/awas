@@ -1,7 +1,11 @@
 import json
+import threading
 from collections import Counter
 from itertools import pairwise
 
+import pytest
+
+from awas.core import adjust_budget
 from tests.engine_fakes import RecordingNotifier, make_rig
 from tests.fakes import wait_for
 
@@ -155,3 +159,60 @@ def test_background_loop_runs_and_can_restart():
     finally:
         rig.engine.close()
     assert rig.notifier.closed
+
+
+def test_unconfirmed_drone_detections_attract_attention():
+    picks = run_sim(make_rig(drone_values={1}, silent={1}).engine, seconds=20)
+    c = counts(picks)
+    assert c["cam1"] >= 2 * c["cam0"] and c["cam1"] >= 2 * c["cam2"]
+
+
+def test_two_bird_cameras_do_not_starve_a_motion_camera():
+    picks = run_sim(make_rig(other_values={0, 1}, motions={2: 1.0}).engine, seconds=30)
+    c = counts(picks)
+    assert c["cam2"] >= 2 * c["cam0"] and c["cam2"] >= 2 * c["cam1"]
+    assert max_gap(picks, "cam2") <= 1.0
+
+
+def test_same_frame_is_never_inferred_twice():
+    rig = make_rig(values=(0,))
+    rig.sources["cam0"].auto = False
+    assert rig.engine.step(0.0) == "cam0"
+    assert rig.engine.step(0.1) is None
+    rig.sources["cam0"].ts += 1.0
+    assert rig.engine.step(0.2) == "cam0"
+
+
+def test_concurrent_start_runs_one_engine_loop_and_starts_sources_once():
+    rig = make_rig(values=(0,), budget_hz=50.0)
+    barrier = threading.Barrier(8)
+
+    def go():
+        barrier.wait()
+        rig.engine.start()
+
+    threads = [threading.Thread(target=go) for _ in range(8)]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    try:
+        assert rig.sources["cam0"].starts == 1
+        assert len([th for th in threading.enumerate() if th.name == "engine"]) == 1
+    finally:
+        rig.engine.close()
+
+
+def test_adjust_budget_lowers_holds_and_recovers_slowly():
+    assert adjust_budget(10.0, 10.0, 0.095) < 10.0
+    assert adjust_budget(10.0, 10.0, 0.07) == 10.0
+    assert adjust_budget(5.0, 10.0, 0.01) == pytest.approx(5.5)
+    assert adjust_budget(9.5, 10.0, 0.001) == 10.0
+    assert adjust_budget(1.0, 10.0, 50.0) >= 0.5
+
+
+def test_budget_is_lowered_when_steps_overrun_the_period():
+    rig = make_rig(values=(0,), budget_hz=200.0, detector_delay=0.03)
+    rig.engine.start()
+    try:
+        assert wait_for(lambda: rig.engine.snapshot()["budget_hz"] < 100, timeout=3)
+    finally:
+        rig.engine.close()

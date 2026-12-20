@@ -24,9 +24,23 @@ log = logging.getLogger(__name__)
 HZ_WINDOW_S = 5.0
 
 
+MIN_BUDGET_HZ = 0.5
+
+
+def adjust_budget(current: float, ceiling: float, step_s: float) -> float:
+    """Lower the budget when a step (smoothed) eats the period, recover slowly when idle."""
+    period = 1.0 / current
+    if step_s > 0.9 * period:
+        return max(MIN_BUDGET_HZ, 0.8 / step_s)
+    if step_s < 0.5 * period:
+        return min(ceiling, current * 1.1)
+    return current
+
+
 @dataclass(frozen=True)
 class CamRuntime:
     last_infer: float | None = None
+    last_ts: float | None = None  # capture timestamp of the last frame we ran on
     drone_track: bool = False
     other_track: bool = False
     drone_conf: float = 0.0
@@ -62,6 +76,7 @@ class Engine:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._life = threading.Lock()
 
     # -- scheduling -------------------------------------------------------
 
@@ -72,8 +87,10 @@ class Engine:
             grab = src.peek()
             if grab is None:
                 continue
-            grabs[cam_id] = grab
             rt = self._rt[cam_id]
+            if rt.last_ts is not None and grab.ts <= rt.last_ts:
+                continue  # no new frame since the last inference: do not re-run on it
+            grabs[cam_id] = grab
             age = float("inf") if rt.last_infer is None else now - rt.last_infer
             states.append(
                 CameraState(cam_id, age, grab.motion, rt.drone_track, rt.other_track, rt.drone_conf)
@@ -95,19 +112,24 @@ class Engine:
             log.exception("inference failed on %s", cam_id)
             with self._lock:  # still mark as served so a failing camera cannot starve the rest
                 self._rt[cam_id] = replace(
-                    rt, last_infer=now, drone_track=False, other_track=False, drone_conf=0.0,
+                    rt, last_infer=now, last_ts=grab.ts, drone_track=False, other_track=False, drone_conf=0.0,
                     tracks=(), errors=rt.errors + 1,
                 )
             self._sources[cam_id].reset_motion()
             return
         drones = [t for t in tracks if t.cls == self._cfg.drone_class]
+        # Unconfirmed drone detections also attract attention, so a new track gets the
+        # follow-up inferences it needs to be confirmed.
+        raw = dets.cls == self._cfg.drone_class
+        raw_conf = float(dets.conf[raw].max()) if raw.any() else 0.0
         with self._lock:
             self._rt[cam_id] = replace(
                 rt,
                 last_infer=now,
-                drone_track=bool(drones),
+                last_ts=grab.ts,
+                drone_track=bool(drones) or bool(raw.any()),
                 other_track=len(drones) < len(tracks),
-                drone_conf=max((t.conf for t in drones), default=0.0),
+                drone_conf=max(max((t.conf for t in drones), default=0.0), raw_conf),
                 tracks=tracks,
                 infer_count=rt.infer_count + 1,
             )
@@ -137,23 +159,25 @@ class Engine:
         return self._thread is not None and self._thread.is_alive()
 
     def start(self) -> None:
-        if self.running:
-            return
-        for src in self._sources.values():
-            src.start()
-        self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self._loop, args=(self._stop,), name="engine", daemon=True
-        )
-        self._thread.start()
+        with self._life:
+            if self.running:
+                return
+            for src in self._sources.values():
+                src.start()
+            self._stop = threading.Event()
+            self._thread = threading.Thread(
+                target=self._loop, args=(self._stop,), name="engine", daemon=True
+            )
+            self._thread.start()
 
     def stop(self) -> None:
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-            self._thread = None
-        for src in self._sources.values():
-            src.stop()
+        with self._life:
+            self._stop.set()
+            if self._thread is not None:
+                self._thread.join(timeout=5)
+                self._thread = None
+            for src in self._sources.values():
+                src.stop()
 
     def close(self) -> None:
         self.stop()
@@ -161,14 +185,25 @@ class Engine:
         self._store.close()
 
     def _loop(self, stop: threading.Event) -> None:
-        period = 1.0 / self._budget_hz
+        ceiling = self._budget_hz
+        smoothed: float | None = None
         while not stop.is_set():
             began = time.monotonic()
             try:
                 self.step()
             except Exception:
                 log.exception("engine step failed")
-            stop.wait(max(0.0, period - (time.monotonic() - began)))
+            elapsed = time.monotonic() - began
+            smoothed = elapsed if smoothed is None else 0.7 * smoothed + 0.3 * elapsed
+            budget = adjust_budget(self._budget_hz, ceiling, smoothed)
+            if budget != self._budget_hz:
+                log.log(
+                    logging.WARNING if budget < self._budget_hz else logging.INFO,
+                    "inference budget %.1f -> %.1f Hz (step %.0f ms)",
+                    self._budget_hz, budget, smoothed * 1000,
+                )
+                self._budget_hz = budget
+            stop.wait(max(0.0, 1.0 / self._budget_hz - elapsed))
 
     # -- read side (dashboard) -------------------------------------------
 
@@ -204,7 +239,7 @@ class Engine:
                     "hz": round(len(recent) / HZ_WINDOW_S, 2),
                     "inferences": rt.infer_count,
                     "errors": rt.errors,
-                    "drone": rt.drone_track,
+                    "drone": any(t.cls == self._cfg.drone_class for t in rt.tracks),
                     "focused": cam_id == focus,
                     "tracks": [
                         {

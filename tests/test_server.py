@@ -1,7 +1,12 @@
+import socket
+import threading
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
-from awas.server import create_app
+from awas.desktop import free_port
+from awas.server import create_app, make_server
 from tests.fakes import FakeDashboardEngine
 
 
@@ -12,7 +17,7 @@ def engine():
 
 @pytest.fixture
 def client(engine):
-    return TestClient(create_app(engine))
+    return TestClient(create_app(engine), base_url="http://127.0.0.1")
 
 
 def test_state_returns_the_snapshot(client):
@@ -66,3 +71,34 @@ def test_security_headers_are_present(client):
 def test_api_docs_are_not_exposed(client):
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+
+
+def test_foreign_host_header_is_rejected_against_dns_rebinding(engine):
+    app = create_app(engine)
+    evil = TestClient(app, base_url="http://evil.example")
+    assert evil.get("/api/state").status_code == 400
+    assert TestClient(app, base_url="http://localhost").get("/api/state").status_code == 200
+
+
+def test_allowed_hosts_can_be_opened_up_for_lan_mode(engine):
+    app = create_app(engine, allowed_hosts=["*"])
+    assert TestClient(app, base_url="http://192.168.1.5").get("/api/state").status_code == 200
+
+
+def test_shutdown_is_prompt_with_an_open_mjpeg_stream(engine):
+    port = free_port()
+    server = make_server(create_app(engine), "127.0.0.1", port)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 5
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert server.started
+    with socket.create_connection(("127.0.0.1", port), timeout=3) as conn:
+        conn.sendall(
+            b"GET /api/cameras/cam0/stream HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        )
+        conn.recv(1024)  # stream is live and stays open
+        server.should_exit = True
+        thread.join(timeout=6)
+        assert not thread.is_alive()
