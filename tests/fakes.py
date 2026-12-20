@@ -48,3 +48,33 @@ class ScriptedMotion:
 
     def score(self, frame) -> float:
         return self._values.pop(0) if self._values else 0.0
+
+
+class FakeDashboardEngine:
+    """Engine stand-in for server and desktop tests."""
+
+    def __init__(self):
+        self.started = self.stopped = self.closed = 0
+        self.limit = None
+
+    def snapshot(self):
+        return {"running": True, "budget_hz": 9.0, "focus": "cam0", "cameras": []}
+
+    def recent_events(self, limit):
+        self.limit = limit
+        return [{"id": 1, "camera": "cam0"}]
+
+    def has_camera(self, cam_id):
+        return cam_id in ("cam0", "off")
+
+    def render_jpeg(self, cam_id):
+        return b"\xff\xd8jpg" if cam_id == "cam0" else None
+
+    def start(self):
+        self.started += 1
+
+    def stop(self):
+        self.stopped += 1
+
+    def close(self):
+        self.closed += 1

@@ -1,0 +1,68 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from awas.server import create_app
+from tests.fakes import FakeDashboardEngine
+
+
+@pytest.fixture
+def engine():
+    return FakeDashboardEngine()
+
+
+@pytest.fixture
+def client(engine):
+    return TestClient(create_app(engine))
+
+
+def test_state_returns_the_snapshot(client):
+    body = client.get("/api/state").json()
+    assert body["focus"] == "cam0" and body["budget_hz"] == 9.0
+
+
+def test_events_passes_limit_and_rejects_bad_limits(client, engine):
+    assert client.get("/api/events?limit=7").json() == [{"id": 1, "camera": "cam0"}]
+    assert engine.limit == 7
+    assert client.get("/api/events?limit=0").status_code == 422
+    assert client.get("/api/events?limit=501").status_code == 422
+
+
+def test_snapshot_jpeg_ok_unknown_and_offline(client):
+    ok = client.get("/api/cameras/cam0/snapshot.jpg")
+    assert ok.status_code == 200 and ok.headers["content-type"] == "image/jpeg"
+    assert client.get("/api/cameras/nope/snapshot.jpg").status_code == 404
+    assert client.get("/api/cameras/off/snapshot.jpg").status_code == 503
+
+
+def test_stream_for_unknown_camera_is_404(client):
+    assert client.get("/api/cameras/nope/stream").status_code == 404
+
+
+def test_post_without_header_is_forbidden(client, engine):
+    assert client.post("/api/start").status_code == 403
+    assert client.post("/api/stop", headers={"X-Awas": "0"}).status_code == 403
+    assert engine.started == 0 and engine.stopped == 0
+
+
+def test_post_with_header_starts_and_stops(client, engine):
+    assert client.post("/api/start", headers={"X-Awas": "1"}).status_code == 200
+    assert client.post("/api/stop", headers={"X-Awas": "1"}).status_code == 200
+    assert engine.started == 1 and engine.stopped == 1
+
+
+def test_index_and_favicon_are_served(client):
+    page = client.get("/")
+    assert page.status_code == 200 and "<title>Awas</title>" in page.text
+    assert client.get("/static/favicon.svg").status_code == 200
+
+
+def test_security_headers_are_present(client):
+    h = client.get("/api/state").headers
+    assert h["x-content-type-options"] == "nosniff"
+    assert h["x-frame-options"] == "DENY"
+    assert "default-src 'self'" in h["content-security-policy"]
+
+
+def test_api_docs_are_not_exposed(client):
+    assert client.get("/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404

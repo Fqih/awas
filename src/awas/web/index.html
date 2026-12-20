@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Awas</title>
+<link rel="icon" href="/static/favicon.svg">
+<style>
+  :root { --navy:#0B1F3A; --panel:#12294a; --amber:#FFB000; --text:#e8eef6; --muted:#9FB3C8; --bad:#ff5d5d; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--navy); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  header img { width:36px; height:36px; }
+  h1 { font-size:20px; margin:0; letter-spacing:.08em; }
+  .spacer { flex:1; }
+  .pill { background:var(--panel); padding:4px 10px; border-radius:999px; color:var(--muted); }
+  button { background:var(--amber); color:#1a1200; border:0; border-radius:6px; padding:6px 14px; font-weight:600; cursor:pointer; }
+  button.secondary { background:var(--panel); color:var(--text); }
+  #grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; }
+  .card { background:var(--panel); border:2px solid transparent; border-radius:10px; overflow:hidden; }
+  .card.focus { border-color:var(--amber); }
+  .card.drone { box-shadow:0 0 0 2px var(--bad) inset; }
+  .card img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+  .meta { padding:8px 10px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .off { color:var(--bad); }
+  section { margin-top:20px; overflow-x:auto; }
+  h2 { font-size:15px; margin:0; color:var(--muted); font-weight:600; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #1f3a63; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/static/favicon.svg" alt="">
+  <h1>AWAS</h1>
+  <span class="pill" id="status">...</span>
+  <span class="pill" id="budget"></span>
+  <span class="spacer"></span>
+  <button id="start">Start</button>
+  <button id="stop" class="secondary">Stop</button>
+</header>
+<div id="grid"></div>
+<section>
+  <h2>Recent alerts</h2>
+  <table>
+    <thead><tr><th>Time (UTC)</th><th>Camera</th><th>Class</th><th>Track</th><th>Conf</th></tr></thead>
+    <tbody id="events"></tbody>
+  </table>
+</section>
+<script>
+const $ = (s) => document.querySelector(s);
+const cards = new Map();
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function card(id) {
+  if (cards.has(id)) return cards.get(id);
+  const root = el("div", "card");
+  const img = el("img");
+  img.alt = id;
+  img.src = `/api/cameras/${encodeURIComponent(id)}/stream`;
+  const meta = el("div", "meta");
+  const info = el("span");
+  const tracks = el("span");
+  meta.append(el("strong", "", id), info, tracks);
+  root.append(img, meta);
+  $("#grid").append(root);
+  const c = { root, info, tracks };
+  cards.set(id, c);
+  return c;
+}
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    $("#status").textContent = s.running ? "Running" : "Stopped";
+    $("#budget").textContent = `Budget ${s.budget_hz} Hz`;
+    for (const cam of s.cameras) {
+      const c = card(cam.id);
+      c.root.classList.toggle("focus", cam.focused);
+      c.root.classList.toggle("drone", cam.drone);
+      c.info.textContent = cam.online ? `${cam.hz} Hz` : "offline";
+      c.info.className = cam.online ? "" : "off";
+      c.tracks.textContent = cam.tracks.map((t) => `#${t.id} ${t.class} ${t.conf}`).join(", ");
+    }
+  } catch (_) {
+    $("#status").textContent = "Disconnected";
+  }
+}
+
+async function loadEvents() {
+  try {
+    const rows = await (await fetch("/api/events?limit=20")).json();
+    $("#events").replaceChildren(...rows.map((r) => {
+      const tr = el("tr");
+      const when = r.ts.replace("T", " ").slice(0, 19);
+      for (const v of [when, r.camera, r.class_name, `#${r.track_id}`, r.conf.toFixed(2)]) {
+        tr.append(el("td", "", v));
+      }
+      return tr;
+    }));
+  } catch (_) {}
+}
+
+function post(path) {
+  return fetch(path, { method: "POST", headers: { "X-Awas": "1" } }).then(refresh);
+}
+$("#start").onclick = () => post("/api/start");
+$("#stop").onclick = () => post("/api/stop");
+refresh();
+loadEvents();
+setInterval(refresh, 1000);
+setInterval(loadEvents, 5000);
+</script>
+</body>
+</html>
