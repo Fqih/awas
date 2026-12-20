@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Awas
+Comment=Attention-driven multi-camera drone watch
+Exec=sh -c 'cd "$HOME/awas" && exec .venv/bin/awas-desktop --config "$HOME/.config/awas/config.yaml"'
+Icon=awas
+Terminal=false
+Categories=Utility;Security;
