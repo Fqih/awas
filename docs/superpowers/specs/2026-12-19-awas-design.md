@@ -2,7 +2,8 @@
 
 **Awas** (Indonesian: "watch out") is an attention-driven, multi-camera drone
 watch that runs on a Raspberry Pi. It is the follow-up to an undergraduate
-thesis project (*Penulisan Ilmiah*) that trained and compared YOLOv8-v12 for
+coursework (*Penulisan Ilmiah*, the introductory assignment before the final
+thesis) that trained and compared YOLOv8-v12 for
 drone detection and shipped a single-camera Streamlit prototype
 ([Fqih/DroneDetection-PI](https://github.com/Fqih/DroneDetection-PI)).
 
@@ -164,8 +165,8 @@ awas/
 - README is English first with a short Indonesian summary. It contains a
   Background section:
 
-  > Awas is a continuation of my undergraduate thesis project (*Penulisan
-  > Ilmiah*), where I trained and compared YOLOv8-v12 for drone detection and
+  > Awas is a continuation of my university coursework *Penulisan
+  > Ilmiah* (an introductory assignment before the final thesis), where I trained and compared YOLOv8-v12 for drone detection and
   > built the original Streamlit prototype:
   > [Fqih/DroneDetection-PI](https://github.com/Fqih/DroneDetection-PI).
   > This repo is the follow-up: multi-camera, tracking, an attention

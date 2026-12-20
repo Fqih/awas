@@ -14,7 +14,8 @@ gets one alert per drone.
 
 ## Background
 
-Awas is a continuation of my undergraduate thesis project (*Penulisan Ilmiah*),
+Awas is a continuation of my university coursework *Penulisan Ilmiah* (an
+introductory scientific-writing assignment that precedes the final thesis),
 where I trained and compared YOLOv8 to YOLOv12 for drone detection and built the
 original Streamlit prototype:
 [Fqih/DroneDetection-PI](https://github.com/Fqih/DroneDetection-PI).
@@ -85,7 +86,7 @@ on your board. Numbers measured on real hardware will be added here.
 
 - A drone seen by two cameras is two tracks. There is no cross-camera re-identification.
 - A hovering drone that barely moves is found by the periodic sweep, not by motion.
-- Detection quality depends on the weights, which were trained on the thesis dataset.
+- Detection quality depends on the weights, which were trained on the Penulisan Ilmiah dataset.
 - The dashboard has no authentication.
 
 ## License
@@ -97,7 +98,8 @@ which is AGPL-3.0. See [LICENSE](LICENSE).
 
 ## Ringkasan (Bahasa Indonesia)
 
-Awas adalah lanjutan dari tugas akhir kuliah saya (Penulisan Ilmiah) tentang
+Awas adalah lanjutan dari tugas kuliah Penulisan Ilmiah saya (tugas pengantar
+menuju skripsi) tentang
 deteksi drone dengan YOLO, prototipe awalnya ada di
 [Fqih/DroneDetection-PI](https://github.com/Fqih/DroneDetection-PI).
 Versi ini mendukung banyak kamera di satu Raspberry Pi. Karena Pi hanya sanggup
