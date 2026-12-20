@@ -1,0 +1,20 @@
+# Awas example config. Copy to config.yaml and edit.
+cameras:
+  - id: cam1
+    source: 0                       # USB camera index
+  - id: cam2
+    source: rtsp://user:pass@192.168.1.20:554/stream1
+
+model_path: models/yolo11n_drone_ncnn_model
+imgsz: 320
+conf: 0.25                          # detector floor; ByteTrack uses 0.5 for new tracks
+classes: {0: Airplane, 1: Bird, 2: Drone, 3: Helicopter}
+drone_class: 2
+budget_hz: auto                     # or a number; auto = 0.8 / measured latency
+confirm_hits: 3                     # consecutive detections before an alert
+motion_saturation: 0.01             # fraction of changed pixels that counts as full motion
+data_dir: data
+
+scheduler:
+  max_idle: 5.0                     # seconds before an idle camera is forced to run
+  track_min_hz: 5.0                 # minimum inference rate for cameras with tracks
